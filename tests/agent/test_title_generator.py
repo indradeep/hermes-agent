@@ -64,6 +64,14 @@ class TestGenerateTitle:
         with patch("agent.title_generator.call_llm", side_effect=RuntimeError("no provider")):
             assert generate_title("question", "answer") is None
 
+    def test_rejects_raw_sse_strings(self):
+        with patch("agent.title_generator.call_llm", return_value='data: {"id":"chatcmpl123"}'):
+            assert generate_title("question", "answer") is None
+
+    def test_rejects_string_response_without_sse_prefix(self):
+        with patch("agent.title_generator.call_llm", return_value="plain text"):
+            assert generate_title("question", "answer") is None
+
     def test_invokes_failure_callback_on_exception(self):
         """failure_callback must fire so the user sees a warning (issue #15775)."""
         captured = []

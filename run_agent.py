@@ -2549,7 +2549,10 @@ class AIAgent:
         detail = (detail or exc.__class__.__name__).strip()
         if len(detail) > 220:
             detail = detail[:217].rstrip() + "..."
-        self._emit_warning(f"⚠ Auxiliary {task} failed: {detail}")
+        if "Title generation transport mismatch" in detail or "raw SSE text" in detail:
+            self._emit_warning(f"⚠ Auxiliary {task} transport mismatch: {detail}")
+        else:
+            self._emit_warning(f"⚠ Auxiliary {task} failed: {detail}")
 
     def _current_main_runtime(self) -> Dict[str, str]:
         """Return the live main runtime for session-scoped auxiliary routing."""

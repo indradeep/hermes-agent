@@ -25,6 +25,41 @@ _TITLE_PROMPT = (
 )
 
 
+def _extract_title_content(response) -> str:
+    """Return title text or raise a descriptive error for malformed payloads."""
+    if response is None:
+        raise RuntimeError("Auxiliary title_generation: LLM returned None response")
+
+    if isinstance(response, str):
+        preview = response[:120]
+        if response.lstrip().startswith("data:"):
+            raise RuntimeError(
+                "Auxiliary title_generation: provider returned raw SSE text instead of a parsed response object "
+                f"(preview={preview!r}). This usually means the selected transport is streaming /responses output "
+                "but the caller is still using chat-completions parsing."
+            )
+        raise RuntimeError(
+            "Auxiliary title_generation: LLM returned a string instead of a parsed response object "
+            f"(preview={preview!r})."
+        )
+
+    try:
+        choices = response.choices
+        if not choices or not hasattr(choices[0], "message"):
+            raise AttributeError("missing choices[0].message")
+        content = (choices[0].message.content or "").strip()
+    except (AttributeError, TypeError, IndexError) as exc:
+        response_type = type(response).__name__
+        response_preview = str(response)[:120]
+        raise RuntimeError(
+            f"Auxiliary title_generation: LLM returned invalid response "
+            f"(type={response_type}): {response_preview!r}. "
+            f"Expected object with .choices[0].message.content."
+        ) from exc
+
+    return content
+
+
 def generate_title(
     user_message: str,
     assistant_response: str,
@@ -61,7 +96,7 @@ def generate_title(
             timeout=timeout,
             main_runtime=main_runtime,
         )
-        title = (response.choices[0].message.content or "").strip()
+        title = _extract_title_content(response)
         # Clean up: remove quotes, trailing punctuation, prefixes like "Title: "
         title = title.strip('"\'')
         if title.lower().startswith("title:"):
@@ -73,7 +108,11 @@ def generate_title(
     except Exception as e:
         # Log at WARNING so this shows up in agent.log without debug mode.
         # Full detail at debug level for operators who need the stack.
-        logger.warning("Title generation failed: %s", e)
+        err_text = str(e)
+        if "raw SSE text" in err_text or "parsed response object" in err_text:
+            logger.warning("Title generation transport mismatch: %s", e)
+        else:
+            logger.warning("Title generation failed: %s", e)
         logger.debug("Title generation traceback", exc_info=True)
         if failure_callback is not None:
             try:
