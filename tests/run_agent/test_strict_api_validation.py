@@ -57,6 +57,24 @@ def _make_agent(monkeypatch, provider, api_mode="chat_completions", base_url="ht
 class TestStrictApiValidation:
     """Verify tool_call field sanitization prevents 400 errors on strict APIs."""
 
+    def test_emit_auxiliary_failure_labels_title_transport_mismatch(self, monkeypatch):
+        """Transport mismatches should get a clearer user-facing warning."""
+        agent = _make_agent(monkeypatch, "openrouter")
+        agent._summarize_api_error = lambda exc: (
+            "Auxiliary title_generation: provider returned raw SSE text instead of a parsed response object "
+            "(preview='data: {...}'). This usually means the selected transport is streaming /responses output "
+            "but the caller is still using chat-completions parsing."
+        )
+        emitted = []
+        agent._emit_warning = lambda msg: emitted.append(msg)
+
+        agent._emit_auxiliary_failure("title generation", RuntimeError("boom"))
+
+        assert emitted and emitted[0].startswith(
+            "⚠ Auxiliary title generation transport mismatch: Auxiliary title_generation: provider returned raw SSE text"
+        )
+        assert "streaming /responses output" in emitted[0]
+
     def test_fireworks_compatible_messages_after_sanitization(self, monkeypatch):
         """Messages should be Fireworks-compatible after sanitization."""
         agent = _make_agent(monkeypatch, "openrouter")

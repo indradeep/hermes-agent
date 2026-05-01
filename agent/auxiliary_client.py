@@ -3287,6 +3287,10 @@ def call_llm(
     """
     resolved_provider, resolved_model, resolved_base_url, resolved_api_key, resolved_api_mode = _resolve_task_provider_model(
         task, provider, model, base_url, api_key)
+    if task and main_runtime and not resolved_api_mode:
+        inherited_api_mode = str(main_runtime.get("api_mode") or "").strip()
+        if inherited_api_mode:
+            resolved_api_mode = inherited_api_mode
     effective_extra_body = _get_task_extra_body(task)
     effective_extra_body.update(extra_body or {})
 

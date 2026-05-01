@@ -548,6 +548,38 @@ class TestGetTextAuxiliaryClient:
         assert mock_openai.call_args.kwargs["base_url"] == "https://api.openai.com/v1"
         assert mock_openai.call_args.kwargs["api_key"] == "sk-test"
 
+    def test_title_generation_inherits_main_runtime_api_mode(self):
+        from agent.auxiliary_client import call_llm
+
+        mock_response = MagicMock()
+        mock_response.choices = [MagicMock()]
+        mock_response.choices[0].message.content = "Title"
+
+        captured = {}
+
+        class _Client:
+            def __init__(self):
+                self.chat = MagicMock()
+                self.chat.completions = MagicMock()
+                self.chat.completions.create = MagicMock(return_value=mock_response)
+
+        def _fake_get_cached_client(provider, model, base_url=None, api_key=None, api_mode=None, main_runtime=None, is_vision=False, async_mode=False):
+            captured["api_mode"] = api_mode
+            return _Client(), "gpt-5.4-mini"
+
+        with patch("agent.auxiliary_client._get_cached_client", side_effect=_fake_get_cached_client):
+            response = call_llm(
+                task="title_generation",
+                messages=[
+                    {"role": "system", "content": "title prompt"},
+                    {"role": "user", "content": "hello"},
+                ],
+                main_runtime={"model": "gpt-5.4-mini", "provider": "copilot", "api_mode": "codex_responses"},
+            )
+
+        assert captured["api_mode"] == "codex_responses"
+        assert response.choices[0].message.content == "Title"
+
 
 class TestVisionClientFallback:
     """Vision client auto mode resolves known-good multimodal backends."""
